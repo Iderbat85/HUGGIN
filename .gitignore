@@ -16,3 +16,4 @@ data/student_profile.json
 data/memory/
 *.db
 vocabulary_data.sql
+tsconfig.app.tsbuildinfo

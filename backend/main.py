@@ -87,19 +87,27 @@ class GameResultRequest(BaseModel):
 # --- Helpers ---
 
 def _resolve_api_key(request: Request) -> str:
-    """Get API key from X-API-Key header or DEEPSEEK_API_KEY env var."""
-    key = request.headers.get("x-api-key") or os.environ.get("DEEPSEEK_API_KEY", "")
+    """Get API key from header → DB → env var."""
+    key = (
+        request.headers.get("x-api-key")
+        or database.get_setting("deepseek_api_key")
+        or os.environ.get("DEEPSEEK_API_KEY", "")
+    )
     if not key:
         raise HTTPException(
             status_code=400,
-            detail="No API key. Set DEEPSEEK_API_KEY env var or send X-API-Key header.",
+            detail="No API key. Set it in Settings.",
         )
     return key
 
 
 def _resolve_youtube_key(request: Request) -> str:
-    """Get YouTube key from X-YouTube-Key header or YOUTUBE_API_KEY env var."""
-    return request.headers.get("x-youtube-key") or os.environ.get("YOUTUBE_API_KEY", "")
+    """Get YouTube key from header → DB → env var."""
+    return (
+        request.headers.get("x-youtube-key")
+        or database.get_setting("youtube_api_key")
+        or os.environ.get("YOUTUBE_API_KEY", "")
+    )
 
 
 # --- Routes ---
@@ -341,6 +349,47 @@ async def game_reaction(request: Request, body: GameReactionRequest):
         logger.exception("Game reaction failed")
         raise HTTPException(status_code=502, detail="LLM error — check server logs.")
     return {"reply": reply}
+
+
+# --- Settings routes ---
+
+class SettingsUpdate(BaseModel):
+    deepseek_api_key: str | None = None
+    youtube_api_key: str | None = None
+
+
+@app.get("/api/settings")
+async def get_settings():
+    """Return saved settings (keys are masked)."""
+    settings = database.get_all_settings()
+    return {
+        "deepseek_api_key": _mask(settings.get("deepseek_api_key", "")),
+        "youtube_api_key": _mask(settings.get("youtube_api_key", "")),
+        "has_deepseek_key": bool(settings.get("deepseek_api_key")),
+        "has_youtube_key": bool(settings.get("youtube_api_key")),
+    }
+
+
+@app.post("/api/settings")
+async def update_settings(body: SettingsUpdate):
+    """Save API keys to local database."""
+    if body.deepseek_api_key is not None:
+        if body.deepseek_api_key:
+            database.set_setting("deepseek_api_key", body.deepseek_api_key)
+        else:
+            database.delete_setting("deepseek_api_key")
+    if body.youtube_api_key is not None:
+        if body.youtube_api_key:
+            database.set_setting("youtube_api_key", body.youtube_api_key)
+        else:
+            database.delete_setting("youtube_api_key")
+    return {"status": "saved"}
+
+
+def _mask(key: str) -> str:
+    if len(key) <= 8:
+        return "****" if key else ""
+    return key[:4] + "…" + key[-4:]
 
 
 if __name__ == "__main__":

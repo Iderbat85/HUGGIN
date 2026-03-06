@@ -1,20 +1,43 @@
-const API_KEY_STORAGE = "huginn_api_key";
-const YT_KEY_STORAGE = "huginn_youtube_key";
+// Keys are stored server-side in SQLite. Local cache for the current session only.
+let _cachedApiKey = "";
+let _cachedYtKey = "";
 
 export function getApiKey(): string {
-  return localStorage.getItem(API_KEY_STORAGE) || "";
+  return _cachedApiKey;
 }
 
 export function setApiKey(key: string) {
-  localStorage.setItem(API_KEY_STORAGE, key);
+  _cachedApiKey = key;
 }
 
 export function getYoutubeKey(): string {
-  return localStorage.getItem(YT_KEY_STORAGE) || "";
+  return _cachedYtKey;
 }
 
 export function setYoutubeKey(key: string) {
-  localStorage.setItem(YT_KEY_STORAGE, key);
+  _cachedYtKey = key;
+}
+
+// --- Settings (server-persisted) ---
+
+export interface SettingsResponse {
+  deepseek_api_key: string;
+  youtube_api_key: string;
+  has_deepseek_key: boolean;
+  has_youtube_key: boolean;
+}
+
+export async function loadSettings(): Promise<SettingsResponse> {
+  const resp = await fetch("/api/settings");
+  return resp.json();
+}
+
+export async function saveSettings(keys: { deepseek_api_key?: string; youtube_api_key?: string }) {
+  await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(keys),
+  });
 }
 
 export async function request<T>(path: string, body?: object): Promise<T> {

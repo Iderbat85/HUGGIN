@@ -78,6 +78,11 @@ def _ensure_tables(conn: sqlite3.Connection):
             total_words_tested INTEGER DEFAULT 0,
             last_played TEXT
         );
+
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
     """)
     _add_column_if_missing(conn, "vocabulary", "example_sentence", "TEXT")
     _add_column_if_missing(conn, "vocabulary", "difficulty", "INTEGER DEFAULT 0")
@@ -266,3 +271,30 @@ def get_game_history(game_type: str | None = None, limit: int = 20) -> list[dict
                     d[field] = json.loads(d[field])
             result.append(d)
         return result
+
+
+# --- Settings ---
+
+def get_setting(key: str) -> str | None:
+    with _db() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+
+def set_setting(key: str, value: str):
+    with _db() as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = ?",
+            (key, value, value),
+        )
+
+
+def get_all_settings() -> dict[str, str]:
+    with _db() as conn:
+        rows = conn.execute("SELECT key, value FROM settings").fetchall()
+        return {r[0]: r[1] for r in rows}
+
+
+def delete_setting(key: str):
+    with _db() as conn:
+        conn.execute("DELETE FROM settings WHERE key = ?", (key,))

@@ -4,7 +4,7 @@ import Interview from "./Interview";
 import GameOverlay from "./games/GameOverlay";
 import GameMenu from "./games/GameMenu";
 import GameTestPanel from "./games/GameTestPanel";
-import { getApiKey, setApiKey, getYoutubeKey, setYoutubeKey, getProfile, deleteProfile } from "./api";
+import { setApiKey, setYoutubeKey, getProfile, deleteProfile, loadSettings, saveSettings } from "./api";
 import type { StudentProfile } from "./api";
 import type { GameType, GameResultResponse } from "./games/types";
 
@@ -12,8 +12,10 @@ type View = "loading" | "interview" | "chat" | "game_test";
 
 export default function App() {
   const [showSettings, setShowSettings] = useState(false);
-  const [keyInput, setKeyInput] = useState(getApiKey());
-  const [ytKeyInput, setYtKeyInput] = useState(getYoutubeKey());
+  const [keyInput, setKeyInput] = useState("");
+  const [ytKeyInput, setYtKeyInput] = useState("");
+  const [maskedKey, setMaskedKey] = useState("");
+  const [maskedYtKey, setMaskedYtKey] = useState("");
   const [chatKey, setChatKey] = useState(0);
   const [view, setView] = useState<View>("loading");
   const [profile, setProfile] = useState<StudentProfile | null>(null);
@@ -22,8 +24,20 @@ export default function App() {
   const [showGameMenu, setShowGameMenu] = useState(false);
 
   useEffect(() => {
-    checkProfile();
+    initApp();
   }, []);
+
+  async function initApp() {
+    // Load saved keys from server DB
+    try {
+      const s = await loadSettings();
+      setMaskedKey(s.deepseek_api_key);
+      setMaskedYtKey(s.youtube_api_key);
+    } catch {
+      // Server not reachable — will prompt for keys
+    }
+    checkProfile();
+  }
 
   async function checkProfile() {
     const p = await getProfile();
@@ -35,9 +49,26 @@ export default function App() {
     }
   }
 
-  function saveKeys() {
-    setApiKey(keyInput.trim());
-    setYoutubeKey(ytKeyInput.trim());
+  async function handleSaveKeys() {
+    const dk = keyInput.trim();
+    const yk = ytKeyInput.trim();
+    // Save to server DB
+    try {
+      await saveSettings({
+        ...(dk ? { deepseek_api_key: dk } : {}),
+        ...(yk ? { youtube_api_key: yk } : {}),
+      });
+      // Refresh masked display
+      const s = await loadSettings();
+      setMaskedKey(s.deepseek_api_key);
+      setMaskedYtKey(s.youtube_api_key);
+    } catch {
+      // Fallback: just keep in memory
+    }
+    if (dk) setApiKey(dk);
+    if (yk) setYoutubeKey(yk);
+    setKeyInput("");
+    setYtKeyInput("");
     setShowSettings(false);
     setChatKey((k) => k + 1);
     if (view === "loading") checkProfile();
@@ -142,24 +173,26 @@ export default function App() {
           <div>
             <label className="block text-xs text-zinc-400 mb-1.5">
               DeepSeek API Key
+              {maskedKey && <span className="text-zinc-600 ml-2">Saved: {maskedKey}</span>}
             </label>
             <input
               type="password"
               value={keyInput}
               onChange={(e) => setKeyInput(e.target.value)}
-              placeholder="sk-..."
+              placeholder={maskedKey ? "Enter new key to update…" : "sk-..."}
               className="w-full bg-zinc-800 text-sm text-zinc-100 rounded-lg px-3 py-2 border border-zinc-700 focus:border-indigo-500 focus:outline-none placeholder:text-zinc-600"
             />
           </div>
           <div>
             <label className="block text-xs text-zinc-400 mb-1.5">
               YouTube API Key
+              {maskedYtKey && <span className="text-zinc-600 ml-2">Saved: {maskedYtKey}</span>}
             </label>
             <input
               type="password"
               value={ytKeyInput}
               onChange={(e) => setYtKeyInput(e.target.value)}
-              placeholder="AIza..."
+              placeholder={maskedYtKey ? "Enter new key to update…" : "AIza..."}
               className="w-full bg-zinc-800 text-sm text-zinc-100 rounded-lg px-3 py-2 border border-zinc-700 focus:border-indigo-500 focus:outline-none placeholder:text-zinc-600"
             />
             <p className="text-[11px] text-zinc-500 mt-1">
@@ -167,7 +200,7 @@ export default function App() {
             </p>
           </div>
           <button
-            onClick={saveKeys}
+            onClick={handleSaveKeys}
             className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
           >
             Save
